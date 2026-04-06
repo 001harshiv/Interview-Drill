@@ -21,6 +21,7 @@ export default function Interview() {
   // AI Chat State
   const [chatHistory, setChatHistory] = useState([]);
   const [inputValue, setInputValue] = useState('');
+  const [interimValue, setInterimValue] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [questionCount, setQuestionCount] = useState(0);
   const maxQuestions = 5;
@@ -29,30 +30,9 @@ export default function Interview() {
   // SpeechRecognition State
   const recognitionRef = useRef(null);
 
-  // Initialize Speech Recognition & Face API Models
+  // Initialize Face API Models
   useEffect(() => {
-    // 1. Initialize Speech-to-Text
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec) {
-      recognitionRef.current = new SpeechRec();
-      recognitionRef.current.continuous = true;
-      recognitionRef.current.interimResults = true;
-      
-      recognitionRef.current.onresult = (event) => {
-        let finalTranscript = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            finalTranscript += event.results[i][0].transcript;
-          }
-        }
-        if (finalTranscript) {
-          setInputValue(prev => prev + " " + finalTranscript.trim());
-        }
-      };
-      recognitionRef.current.onerror = (e) => console.error("Speech Recognition Error", e);
-    }
-
-    // 2. Load Deep Learning Face Models off CDN reliably
+    // Load Deep Learning Face Models off CDN reliably
     const loadModels = async () => {
       try {
         const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
@@ -107,7 +87,9 @@ export default function Interview() {
 
   const startInterview = async () => {
     try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      // ONLY capture video stream for ML face tracking. 
+      // Do not capture audio here, because it locks the hardware exclusively, causing SpeechRecognition to fail silently!
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
       setStream(mediaStream);
       setPhase('interview');
       // Delay mounting stream
@@ -119,23 +101,86 @@ export default function Interview() {
         fetchLiveQuestion();
       }, 500);
     } catch (err) {
-      console.error("Camera/Mic denied", err);
-      alert("You must allow Camera and Mic access to start the live video interview!");
+      console.error("Camera denied", err);
+      alert("You must allow Camera access to start the live video interview!");
     }
   };
 
-  const endInterview = () => {
+  const endInterview = async () => {
     if (stream) stream.getTracks().forEach(track => track.stop());
-    setTimeout(() => navigate('/feedback'), 2000);
+    
+    // Compile Metrics
+    const evals = chatHistory.filter(m => m.type === 'evaluation');
+    const totalScore = evals.reduce((acc, curr) => acc + (curr.score || 0), 0);
+    const avgScore = evals.length > 0 ? Math.round((totalScore / (evals.length * 10)) * 100) : 0;
+    
+    try {
+      if (auth.currentUser) {
+         await fetch('http://localhost:5000/api/interview/live/save', {
+           method: 'POST',
+           headers: { 'Content-Type': 'application/json' },
+           body: JSON.stringify({
+             uid: auth.currentUser.uid,
+             role: setupConfig.role,
+             topic: setupConfig.topics,
+             score: avgScore,
+             totalQuestions: evals.length,
+             overallFeedback: "Live Conversational Completion."
+           })
+         });
+      }
+    } catch(e) {
+      console.error("Failed to save final data", e);
+    }
+    
+    setTimeout(() => navigate('/feedback'), 1500);
   };
 
   const toggleMic = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      alert("Your browser does not support Speech-To-Text natively (Try Chrome edge/Safari)");
+      return;
+    }
+
     if (isRecordingMic) {
       recognitionRef.current?.stop();
       setIsRecordingMic(false);
     } else {
       if ('speechSynthesis' in window) window.speechSynthesis.cancel(); // Stop AI interrupting you
-      recognitionRef.current?.start();
+      
+      const recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      
+      recognition.onresult = (event) => {
+        let finalStr = "";
+        let interimStr = "";
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+             finalStr += event.results[i][0].transcript;
+          } else {
+             interimStr += event.results[i][0].transcript;
+          }
+        }
+        
+        if (finalStr) {
+           setInputValue(prev => prev + (prev ? " " : "") + finalStr);
+        }
+        setInterimValue(interimStr);
+      };
+      
+      recognition.onerror = (e) => {
+        console.error("Speech Recognition Error", e);
+        setIsRecordingMic(false);
+      };
+      
+      recognition.onend = () => {
+        setIsRecordingMic(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
       setIsRecordingMic(true);
     }
   };
@@ -167,11 +212,13 @@ export default function Interview() {
   };
 
   const submitAnswer = async () => {
-    if (!inputValue.trim()) return;
+    const fullAns = inputValue + (interimValue ? (inputValue ? ' ' : '') + interimValue : '');
+    if (!fullAns.trim()) return;
     if (isRecordingMic) toggleMic(); // Auto-stop listening when sending
 
-    const answerStr = inputValue;
+    const answerStr = fullAns.trim();
     setInputValue('');
+    setInterimValue('');
     setChatHistory(prev => [...prev, { type: 'human', text: answerStr }]);
     setIsProcessing(true);
 
@@ -382,7 +429,7 @@ export default function Interview() {
             <div style={{ flex: 1 }}>
                <textarea 
                   placeholder={isRecordingMic ? "Listening to your voice... Speak now!" : "Click mic to speak out loud, or type here if you prefer..."}
-                  value={inputValue}
+                  value={inputValue + (interimValue ? (inputValue ? ' ' : '') + interimValue : '')}
                   onChange={e => setInputValue(e.target.value)}
                   disabled={isProcessing}
                   style={{
@@ -394,7 +441,7 @@ export default function Interview() {
             </div>
             <button 
                onClick={submitAnswer}
-               disabled={isProcessing || !inputValue.trim()}
+               disabled={isProcessing || !(inputValue + interimValue).trim()}
                className="button-primary" 
                style={{ 
                   width: '56px', height: '56px', display: 'flex', padding: 0, alignItems: 'center', justifyContent: 'center', borderRadius: '12px', flexShrink: 0 

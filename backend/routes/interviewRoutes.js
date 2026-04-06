@@ -120,4 +120,33 @@ router.post('/live/evaluate', async (req, res) => {
   }
 });
 
+router.post('/live/save', async (req, res) => {
+  try {
+    const { uid, role, topic, score, totalQuestions, overallFeedback } = req.body;
+    let user = await User.findOne({ uid });
+    
+    // If user somehow doesn't exist in DB yet (e.g. they skipped onboarding), create a skeleton entry
+    if (!user) {
+      user = new User({ uid, type: 'fresher', email: 'guest@example.com' });
+      await user.save();
+    }
+
+    const interview = new Interview({
+      userId: user._id,
+      role: role || 'Software Engineer',
+      topic: topic || 'Live Dynamic AI',
+      score: score || 0,
+      totalQuestions: totalQuestions || 5,
+      overallFeedback: overallFeedback || 'Completed live conversational module.',
+      status: 'completed'
+    });
+
+    await interview.save();
+    res.json({ success: true, interview });
+  } catch (err) {
+    console.error('Save Interview Error:', err);
+    res.status(500).json({ error: 'Failed to permanently save interview' });
+  }
+});
+
 module.exports = router;

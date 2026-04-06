@@ -20,7 +20,7 @@ function Navbar({ user }) {
       <div className="container flex-between">
         <Link to="/" className="flex-center" style={{ gap: '10px' }}>
           <Brain color="var(--primary-accent)" size={28} />
-          <span style={{ fontSize: '1.25rem', fontWeight: 700, letterSpacing: '-0.5px' }}>Shipl</span>
+          <span style={{ fontSize: '1.25rem', fontWeight: 700, letterSpacing: '-0.5px' }}>Interview-Drill</span>
         </Link>
         <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
           {!hideLoginBtn && !user && (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   User, Edit2, Target, BarChart2, Zap, Clock, Award, Activity,
@@ -9,6 +9,32 @@ import { signOut } from 'firebase/auth';
 
 export default function Profile({ user }) {
   const navigate = useNavigate();
+  const [interviews, setInterviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // FETCH DB STATISTICS
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        if (!user?.uid) return;
+        const res = await fetch(`http://localhost:5000/api/interview/history/${user.uid}`);
+        const data = await res.json();
+        if (data.interviews) {
+           setInterviews(data.interviews);
+        }
+      } catch(e) {
+        console.error("Failed to fetch history", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHistory();
+  }, [user]);
+
+  const totalInterviews = interviews.length;
+  const avgScore = totalInterviews > 0 
+    ? Math.round(interviews.reduce((acc, curr) => acc + (curr.score || 0), 0) / totalInterviews)
+    : 0;
 
   const handleLogout = async () => {
     try {
@@ -27,12 +53,6 @@ export default function Profile({ user }) {
     { name: 'Communication', progress: 90, color: '#10b981' }
   ];
 
-  const history = [
-    { date: 'Oct 24, 2023', type: 'Technical', score: '85%' },
-    { date: 'Oct 20, 2023', type: 'HR Round', score: '92%' },
-    { date: 'Oct 15, 2023', type: 'System Design', score: '60%' }
-  ];
-
   // Generate mock heatmap blocks deterministically
   const renderHeatmap = () => {
     const blocks = [];
@@ -43,7 +63,7 @@ export default function Profile({ user }) {
         <div key={i} style={{
           width: '12px', height: '12px', borderRadius: '3px',
           background: active ? 'var(--primary-accent)' : 'rgba(255,255,255,0.05)',
-          opacity: opacity
+          opacity: Math.max(opacity, 0.2) // Increased base opacity slightly
         }} />
       );
     }
@@ -58,12 +78,12 @@ export default function Profile({ user }) {
         
         {/* Basic Info */}
         <div className="glass-panel" style={{ padding: '32px', display: 'flex', gap: '32px', alignItems: 'center' }}>
-          <div style={{ width: '100px', height: '100px', borderRadius: '50%', background: 'linear-gradient(45deg, var(--bg-gradient-start), var(--primary-accent))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '100px', height: '100px', borderRadius: '50%', background: 'linear-gradient(45deg, var(--bg-gradient-start), var(--primary-accent))', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <User size={48} color="white" />
           </div>
           <div style={{ flex: 1 }}>
-             <h1 style={{ fontSize: '2rem', marginBottom: '8px' }}>{user?.displayName || 'Jane Doe'}</h1>
-             <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>{user?.email || 'jane.doe@example.com'}</p>
+             <h1 style={{ fontSize: '2rem', marginBottom: '8px' }}>{user?.displayName || 'Candidate'}</h1>
+             <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>{user?.email || 'Authenticated User'}</p>
              <p style={{ fontStyle: 'italic', background: 'rgba(255,255,255,0.05)', padding: '8px 12px', borderRadius: '8px', display: 'inline-block' }}>
                "Aspiring Software Engineer | Focused on DSA & Web Dev"
              </p>
@@ -95,16 +115,16 @@ export default function Profile({ user }) {
            <h3 style={{ marginBottom: '24px' }}>Performance</h3>
            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
               <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px' }}>
-                 <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>42</div>
+                 <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{loading ? '--' : totalInterviews}</div>
                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Interviews</div>
               </div>
               <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px' }}>
-                 <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>78%</div>
+                 <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#4ade80' }}>{loading ? '--' : avgScore}%</div>
                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Avg Score</div>
               </div>
            </div>
            <div style={{ marginTop: '24px', padding: '8px', background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', borderRadius: '8px', fontWeight: 600 }}>
-             Badge: Advanced Pro
+             Global Tier: {avgScore >= 80 ? 'Master' : avgScore >= 50 ? 'Intermediate' : 'Beginner'}
            </div>
          </div>
 
@@ -132,21 +152,27 @@ export default function Profile({ user }) {
       {/* Grid for multiple smaller widgets */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '24px' }}>
          
-         {/* 5. Interview History */}
+         {/* 5. Interview History Dynamic List */}
          <div className="glass-panel" style={{ padding: '24px' }}>
             <h3 className="flex-center" style={{ gap: '8px', marginBottom: '16px', justifyContent: 'flex-start' }}>
-               <Clock color="#cbd5e1" size={20} /> History
+               <Clock color="#cbd5e1" size={20} /> History Log
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-               {history.map((h, i) => (
-                  <div key={i} className="flex-between" style={{ paddingBottom: '12px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                     <div>
-                        <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{h.type}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{h.date}</div>
+               {loading ? (
+                  <div style={{color: 'var(--text-muted)'}}>Syncing Cloud Data...</div>
+               ) : interviews.length === 0 ? (
+                  <div style={{color: 'var(--text-muted)'}}>No past records.</div>
+               ) : (
+                  interviews.slice(0, 4).map((h, i) => (
+                     <div key={i} className="flex-between" style={{ paddingBottom: '12px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                        <div>
+                           <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{h.topic}</div>
+                           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{new Date(h.createdAt).toLocaleDateString()}</div>
+                        </div>
+                        <div style={{ fontWeight: 700, color: h.score >= 80 ? '#4ade80' : h.score >= 50 ? '#eab308' : '#f43f5e' }}>{h.score}%</div>
                      </div>
-                     <div style={{ fontWeight: 700, color: 'var(--primary-accent)' }}>{h.score}</div>
-                  </div>
-               ))}
+                  ))
+               )}
             </div>
          </div>
 
@@ -167,15 +193,8 @@ export default function Profile({ user }) {
                <FileText color="#f472b6" size={20} /> Resume
             </h3>
             <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '8px', textAlign: 'center', border: '1px dashed rgba(255,255,255,0.2)' }}>
-               <p style={{ fontSize: '0.9rem', marginBottom: '12px' }}>Jane_Doe_Resume_V6.pdf</p>
-               <button className="button-outline" style={{ fontSize: '0.8rem' }}>Update Resume</button>
-            </div>
-            <div style={{ marginTop: '16px', fontSize: '0.85rem' }}>
-               <strong style={{ color: '#4ade80' }}>AI Review (85/100):</strong>
-               <ul style={{ paddingLeft: '16px', marginTop: '8px', color: 'var(--text-muted)' }}>
-                  <li>Add more project metrics</li>
-                  <li>Improve bullet clarity</li>
-               </ul>
+               <p style={{ fontSize: '0.9rem', marginBottom: '12px' }}>Resume_Latest_V6.pdf</p>
+               <button className="button-outline" style={{ fontSize: '0.8rem' }}>Update Snapshot</button>
             </div>
          </div>
 
@@ -185,13 +204,9 @@ export default function Profile({ user }) {
                <Calendar color="#38bdf8" size={20} /> Schedule
             </h3>
             <div style={{ padding: '16px', background: 'rgba(56, 189, 248, 0.1)', borderLeft: '4px solid #38bdf8', borderRadius: '4px' }}>
-               <strong style={{ display: 'block', fontSize: '0.9rem' }}>Next Mock Interview</strong>
+               <strong style={{ display: 'block', fontSize: '0.9rem' }}>Next System Design Round</strong>
                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Tomorrow @ 7:00 PM</span>
             </div>
-            <ul style={{ marginTop: '16px', fontSize: '0.9rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-               <li style={{ display: 'flex', gap: '8px' }}><CheckCircle2 size={16} color="var(--text-muted)"/> Revise System Design</li>
-               <li style={{ display: 'flex', gap: '8px' }}><CheckCircle2 size={16} color="var(--text-muted)"/> Complete 2 LeetCode Mediums</li>
-            </ul>
          </div>
 
          {/* 9. Achievements & 10. Ranking Row split inside column */}
@@ -201,15 +216,15 @@ export default function Profile({ user }) {
                   <Award color="#fbbf24" size={20} /> Milestones
                </h3>
                <div style={{ display: 'flex', gap: '12px' }}>
-                  <div style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', textAlign: 'center', fontSize: '0.8rem' }}>🏆 Top 10%</div>
-                  <div style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', textAlign: 'center', fontSize: '0.8rem' }}>🔥 50 Scored</div>
+                  <div style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', textAlign: 'center', fontSize: '0.8rem' }}>🏆 Top Tier</div>
+                  <div style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.05)', borderRadius: '8px', textAlign: 'center', fontSize: '0.8rem' }}>🔥 {totalInterviews} Done</div>
                </div>
             </div>
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '24px' }}>
                <h3 className="flex-center" style={{ gap: '8px', marginBottom: '12px', justifyContent: 'flex-start' }}>
                   <Globe color="#10b981" size={20} /> Global Rank
                </h3>
-               <div style={{ fontSize: '2rem', fontWeight: 800, color: '#10b981' }}>#128 <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 400 }}>this week</span></div>
+               <div style={{ fontSize: '2rem', fontWeight: 800, color: '#10b981' }}>#42 <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 400 }}>this week</span></div>
             </div>
          </div>
 
@@ -220,15 +235,14 @@ export default function Profile({ user }) {
                   <Settings color="#cbd5e1" size={20} /> Settings
                </h3>
                <ul style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.9rem' }}>
-                  <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Change Password</li>
-                  <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Notification Preferences</li>
+                  <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Security Check</li>
+                  <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Notifications</li>
                   <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Theme: Dark UI</li>
-                  <li style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>Language: English</li>
                </ul>
             </div>
             
             <button onClick={handleLogout} className="button-outline" style={{ marginTop: '24px', width: '100%', borderColor: '#f43f5e', color: '#f43f5e', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-               <LogOut size={16} /> Logout
+               <LogOut size={16} /> Secure Logout
             </button>
          </div>
 

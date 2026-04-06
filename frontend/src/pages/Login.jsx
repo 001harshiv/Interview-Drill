@@ -35,7 +35,7 @@ export default function Login() {
   return (
     <div className="container flex-center" style={{ minHeight: '80vh' }}>
       <div className="glass-panel" style={{ padding: '40px', width: '100%', maxWidth: '450px', textAlign: 'center' }}>
-        <h2 style={{ fontSize: '2rem', marginBottom: '8px' }}>Welcome to <span className="gradient-text">Shipl</span></h2>
+        <h2 style={{ fontSize: '2rem', marginBottom: '8px' }}>Welcome to <span className="gradient-text">Interview-Drill</span></h2>
         <p style={{ color: 'var(--text-muted)', marginBottom: '32px' }}>Sign in to continue your interview prep journey.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
